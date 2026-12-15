@@ -23,6 +23,14 @@ export async function connectDB() {
       db = client.db(process.env.MONGODB_DB || "pizzahub");
       globalThis.__pizzahubDb = db;
       console.log("[db] connected:", db.databaseName);
+      await Promise.all([
+        db.collection("menuItems").createIndex({ status: 1, isActive: 1, category: 1 }),
+        db.collection("menuItems").createIndex({ vendorId: 1, createdAt: -1 }),
+        db.collection("orders").createIndex({ customerId: 1, createdAt: -1 }),
+        db.collection("orders").createIndex({ vendorId: 1, status: 1 }),
+        db.collection("transactions").createIndex({ stripeSessionId: 1 }, { unique: true, sparse: true }),
+        db.collection("user").createIndex({ email: 1 }, { unique: true, sparse: true }),
+      ]).catch((e) => console.warn("[db] index warning:", e.message));
       return db;
     })();
   }

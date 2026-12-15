@@ -17,5 +17,26 @@ export default function userRoutes({ requireAuth }) {
     res.json({ success: true, user: clean({ ...req.user, ...allowed }) });
   });
 
+  // Dashboard stats (fresh from Mongo, per signed-in user)
+  r.get("/customer-stats", requireAuth, async (req, res) => {
+    const q = { customerId: req.userId };
+    const [total, pending, accepted, rejected, cancelled] = await Promise.all([
+      col.orders().countDocuments(q), col.orders().countDocuments({ ...q, status: "pending" }),
+      col.orders().countDocuments({ ...q, status: "accepted" }), col.orders().countDocuments({ ...q, status: "rejected" }),
+      col.orders().countDocuments({ ...q, status: "cancelled" }),
+    ]);
+    res.json({ success: true, stats: { total, pending, accepted, rejected, cancelled } });
+  });
+
+  r.get("/vendor-stats", requireAuth, async (req, res) => {
+    const q = { vendorId: req.userId };
+    const [totalItems, activeItems, pendingItems, totalOrders, pendingOrders, acceptedOrders] = await Promise.all([
+      col.menuItems().countDocuments(q), col.menuItems().countDocuments({ ...q, status: "approved", isActive: { $ne: false } }),
+      col.menuItems().countDocuments({ ...q, status: "pending" }), col.orders().countDocuments(q),
+      col.orders().countDocuments({ ...q, status: "pending" }), col.orders().countDocuments({ ...q, status: "accepted" }),
+    ]);
+    res.json({ success: true, stats: { totalItems, activeItems, pendingItems, totalOrders, pendingOrders, acceptedOrders, subscriptionPlan: req.user.subscriptionPlan || "free" } });
+  });
+
   return r;
 }

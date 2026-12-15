@@ -1,0 +1,52 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import { connectDB } from "./db.js";
+import { createAuth } from "./auth.js";
+import { makeAuthMiddleware } from "./middleware/auth.js";
+import menuRoutes from "./routes/menu.js";
+import orderRoutes from "./routes/orders.js";
+import userRoutes from "./routes/users.js";
+import adminRoutes from "./routes/admin.js";
+import paymentRoutes from "./routes/payments.js";
+import uploadRoutes from "./routes/upload.js";
+
+const app = express();
+const PORT = process.env.PORT || 8000;
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
+
+app.use(cors({
+  origin: [CLIENT_URL, "http://localhost:3000"],
+  credentials: true,
+}));
+
+let auth, authMw;
+app.get("/", (req, res) => res.json({ name: "PizzaHub API", status: "ok" }));
+app.get("/api/health", (req, res) => res.json({ status: "ok", ts: new Date().toISOString() }));
+
+async function start() {
+  await connectDB();
+  auth = createAuth();
+  authMw = makeAuthMiddleware(auth);
+
+  // Better Auth handler (mounted on Express — no Next.js API routes anywhere)
+  app.all("/api/auth/*", (req, res) => auth.handler(req, res));
+
+  app.use(express.json());
+  // Webhook needs the raw body — registered inside paymentRoutes before json parsing there.
+  app.use("/api/upload", authMw.requireAuth, uploadRoutes);
+  app.use("/api/menu", menuRoutes(authMw));
+  app.use("/api/orders", orderRoutes(authMw));
+  app.use("/api/users", userRoutes(authMw));
+  app.use("/api/admin", adminRoutes(authMw));
+  app.use("/api/payments", paymentRoutes(authMw));
+
+  app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
+  app.use((err, req, res, next) => {
+    console.error(err);
+    res.status(err.status || 500).json({ success: false, message: err.message || "Server error" });
+  });
+
+  app.listen(PORT, () => console.log(`[server] PizzaHub API on http://localhost:${PORT}`));
+}
+start().catch((e) => { console.error(e); process.exit(1); });

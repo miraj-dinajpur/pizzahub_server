@@ -10,6 +10,7 @@ import userRoutes from "./routes/users.js";
 import adminRoutes from "./routes/admin.js";
 import paymentRoutes, { stripeWebhookHandler } from "./routes/payments.js";
 import uploadRoutes from "./routes/upload.js";
+import { seedDemoIfEmpty } from "./seedDemo.js";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -26,11 +27,16 @@ app.get("/api/health", (req, res) => res.json({ status: "ok", ts: new Date().toI
 
 async function start() {
   await connectDB();
+  if (process.env.SEED_DEMO === "true") await seedDemoIfEmpty().catch((e) => console.warn("[seed]", e.message));
   auth = createAuth();
   authMw = makeAuthMiddleware(auth);
 
-  // Better Auth handler (mounted on Express — no Next.js API routes anywhere)
-  app.all("/api/auth/*", (req, res) => auth.handler(req, res));
+  // Better Auth handler (mounted on Express — no Next.js API routes anywhere).
+  // better-call needs an absolute URL, Express gives a relative req.url.
+  app.all("/api/auth/*", (req, res) => {
+    req.url = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
+    return auth.handler(req, res);
+  });
 
   // Stripe webhook FIRST, with raw body, before the JSON parser consumes it
   app.post("/api/payments/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);

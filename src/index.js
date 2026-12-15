@@ -8,7 +8,7 @@ import menuRoutes from "./routes/menu.js";
 import orderRoutes from "./routes/orders.js";
 import userRoutes from "./routes/users.js";
 import adminRoutes from "./routes/admin.js";
-import paymentRoutes from "./routes/payments.js";
+import paymentRoutes, { stripeWebhookHandler } from "./routes/payments.js";
 import uploadRoutes from "./routes/upload.js";
 
 const app = express();
@@ -31,6 +31,9 @@ async function start() {
 
   // Better Auth handler (mounted on Express — no Next.js API routes anywhere)
   app.all("/api/auth/*", (req, res) => auth.handler(req, res));
+
+  // Stripe webhook FIRST, with raw body, before the JSON parser consumes it
+  app.post("/api/payments/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);
 
   app.use(express.json());
   // Webhook needs the raw body — registered inside paymentRoutes before json parsing there.

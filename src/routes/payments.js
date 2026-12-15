@@ -8,12 +8,7 @@ const stripe = () => {
 };
 const CLIENT_URL = () => process.env.CLIENT_URL || "http://localhost:3000";
 
-export default function paymentRoutes({ requireAuth, requireRole }) {
-  const r = express.Router();
-
-  // Webhook MUST receive the raw body — register before express.json() in this router.
-  // Mounted at /api/payments, but the path here is /webhook.
-  r.post("/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+export async function stripeWebhookHandler(req, res) {
     let event;
     try {
       event = stripe().webhooks.constructEvent(req.body, req.headers["stripe-signature"], process.env.STRIPE_WEBHOOK_SECRET);
@@ -41,8 +36,6 @@ export default function paymentRoutes({ requireAuth, requireRole }) {
       }
       if (event.type === "customer.subscription.deleted" || event.type === "customer.subscription.expired") {
         const sub = event.data.object;
-        await col.users().updateOne({ subscriptionPlan: "premium" }, { $set: { subscriptionPlan: "free", subscriptionExpiresAt: null } }).catch(() => {});
-        // Narrow by known subscription id when present
         const tx = await col.transactions().findOne({ stripeSubscriptionId: sub.id });
         if (tx) await col.users().updateOne({ _id: tx.vendorId }, { $set: { subscriptionPlan: "free", subscriptionExpiresAt: null } });
       }
@@ -55,7 +48,10 @@ export default function paymentRoutes({ requireAuth, requireRole }) {
       return res.status(500).json({ success: false, message: "Webhook handler error" });
     }
     res.json({ received: true });
-  });
+}
+
+export default function paymentRoutes({ requireAuth, requireRole }) {
+  const r = express.Router();
 
   r.post("/create-checkout-session", requireRole("vendor"), async (req, res) => {
     try {

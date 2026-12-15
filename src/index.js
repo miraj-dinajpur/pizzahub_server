@@ -17,6 +17,13 @@ const app = express();
 const PORT = process.env.PORT || 8000;
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
 
+app.set("trust proxy", 1); // correct req.protocol/host behind Render/Vercel proxies
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  next();
+});
 app.use(cors({
   origin: [CLIENT_URL, "http://localhost:3000"],
   credentials: true,

@@ -19,9 +19,10 @@ export default function adminRoutes({ requireRole }) {
   });
 
   r.get("/users", async (req, res) => {
-    const { search = "", role = "" } = req.query;
+    const { search = "", role = "", plan = "" } = req.query;
     const q = {};
     if (role) q.role = role;
+    if (plan) q.subscriptionPlan = plan;
     if (search) q.$or = [{ name: { $regex: search, $options: "i" } }, { email: { $regex: search, $options: "i" } }];
     const users = await col.users().find(q).sort({ createdAt: -1 }).limit(200).toArray();
     res.json({ success: true, users: users.map(cleanUser) });

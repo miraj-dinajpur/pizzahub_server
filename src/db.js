@@ -21,6 +21,7 @@ export async function connectDB() {
       const client = new MongoClient(uri, { maxPoolSize: 10 });
       await client.connect();
       db = client.db(process.env.MONGODB_DB || "pizzahub");
+      globalThis.__pizzahubDb = db;
       console.log("[db] connected:", db.databaseName);
       return db;
     })();

@@ -11,6 +11,7 @@ import adminRoutes from "./routes/admin.js";
 import paymentRoutes, { stripeWebhookHandler } from "./routes/payments.js";
 import uploadRoutes from "./routes/upload.js";
 import { seedDemoIfEmpty } from "./seedDemo.js";
+import { toNodeHandler } from "better-auth/node";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -33,10 +34,7 @@ async function start() {
 
   // Better Auth handler (mounted on Express — no Next.js API routes anywhere).
   // better-call needs an absolute URL, Express gives a relative req.url.
-  app.all("/api/auth/*", (req, res) => {
-    req.url = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
-    return auth.handler(req, res);
-  });
+  app.all("/api/auth/*", toNodeHandler(auth));
 
   // Stripe webhook FIRST, with raw body, before the JSON parser consumes it
   app.post("/api/payments/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);

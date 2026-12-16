@@ -136,7 +136,11 @@ app.post("/api/upload/image", verifyToken, upload.single("image"), async (req, r
     if (!process.env.CLOUDINARY_URL && !process.env.CLOUDINARY_CLOUD_NAME)
       return res.status(503).json({ success: false, message: "Image hosting is not configured (CLOUDINARY_URL missing)" });
     const result = await new Promise((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream({ folder: "pizzahub", resource_type: "image" }, (err, res) => err ? reject(err) : resolve(res));
+      const stream = cloudinary.uploader.upload_stream({
+        folder: "pizzahub", resource_type: "image",
+        // Incoming transformation: cap size + JPEG so even large originals store small/fast
+        transformation: [{ width: 1200, height: 1200, crop: "limit", format: "jpg", quality: "auto:good" }],
+      }, (err, res) => err ? reject(err) : resolve(res));
       stream.end(req.file.buffer);
     });
     res.json({ success: true, url: result.secure_url, displayUrl: result.secure_url });

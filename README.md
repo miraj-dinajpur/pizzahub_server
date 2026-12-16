@@ -55,6 +55,6 @@ Root directory = this repo. Build: `npm install`. Start: `npm start`. Set all en
 - Live site: https://pizzahub-client-one-gamma.vercel.app
 
 ## Manual setup remaining
-Create accounts & keys (MongoDB Atlas, Google OAuth, ImgBB, Stripe), fill `.env`, deploy, register the Stripe webhook, then update the live-link placeholders above.
+Create accounts & keys (MongoDB Atlas, Google OAuth, Cloudinary, Stripe), fill `.env`, deploy, register the Stripe webhook, then update the live-link placeholders above.
 
 > Never commit `.env`. Both repos ship `.gitignore` + `.env.example` with variable **names only**.

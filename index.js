@@ -331,6 +331,15 @@ app.post("/api/payments/checkout-verify", verifyToken, verifyVendor, async (req,
   }
 });
 
+// Public: current Premium price from Stripe (so the subscription page can show it before checkout)
+app.get("/api/payments/price", async (req, res) => {
+  try {
+    if (!process.env.STRIPE_PRICE_ID) return res.status(503).json({ success: false, message: "Price not configured" });
+    const price = await stripe.prices.retrieve(process.env.STRIPE_PRICE_ID);
+    res.json({ success: true, amount: price.unit_amount / 100, currency: price.currency, recurring: price.recurring?.interval || "one-time" });
+  } catch (e) { res.status(503).json({ success: false, message: e.message }); }
+});
+
 app.get("/api/payments/my-status", verifyToken, async (req, res) => {
   const user = await usersCollection.findOne({ _id: req.user._id });
   const pending = await transactionsCollection.findOne({ vendorId: req.userId, status: "pending" }, { sort: { createdAt: -1 } });

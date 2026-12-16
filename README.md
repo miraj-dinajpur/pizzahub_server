@@ -1,6 +1,6 @@
 # PizzaHub — Server (Express + Better Auth + MongoDB + Stripe)
 
-PizzaHub is a pizza ordering & delivery platform with three roles: **customer**, **vendor** (restaurant owner) and **admin**. This repo is the complete backend: authentication, role-based APIs, menu/order management, ImgBB proxy uploads, admin operations and Stripe Checkout with **webhook-activated Premium**.
+PizzaHub is a pizza ordering & delivery platform with three roles: **customer**, **vendor** (restaurant owner) and **admin**. This repo is the complete backend: authentication, role-based APIs, menu/order management, Cloudinary proxy uploads, admin operations and Stripe Checkout with verified payments pending admin approval.
 
 ## Features
 - Better Auth lives in the client repo (`src/app/lib/auth.js` + `/api/auth/[...all]` route, same-origin); this server verifies its JWTs via JWKS at `<CLIENT_URL>/api/auth/jwks` (`verifyToken`/`verifyAdmin`/`verifyVendor`/`verifyCustomer` middleware in `index.js`)
@@ -9,12 +9,12 @@ PizzaHub is a pizza ordering & delivery platform with three roles: **customer**,
 - Vendor menu CRUD with pending→approved workflow and free-plan limit (3 active items)
 - Orders: customer place/cancel-pending, vendor accept/reject (pending-only, once)
 - Stripe Checkout (`mode: "payment"`) + **webhook-only activation** of Premium; transactions collection with unique `stripeSessionId`
-- Server-side ImgBB upload proxy (`POST /api/upload/image`, key never exposed to browser)
+- Server-side Cloudinary upload proxy (`POST /api/upload/image`, key never exposed to browser)
 - Admin APIs: stats, users (search/filter/block), menu approvals, transactions (read-only)
 - Single shared MongoDB client for Better Auth + APIs (no per-request connect/close)
 
 ## Tech stack (npm)
-`express`, `better-auth` (+ MongoDB adapter, JWT plugin), `mongodb`, `cors`, `dotenv`, `jose` (JWKS verification), `stripe`, `multer` (in-memory ImgBB uploads).
+`express`, `better-auth` (+ MongoDB adapter, JWT plugin), `mongodb`, `cors`, `dotenv`, `jose` (JWKS verification), `stripe`, `multer` (in-memory Cloudinary uploads).
 
 ## Collections
 Better Auth: `user`, `session`, `account`, `verification` (user has `role`, `subscriptionPlan`, `isBlocked`, `businessName`, `subscriptionExpiresAt`).
@@ -35,7 +35,7 @@ npm run dev            # http://localhost:8000
 | `MONGODB_URI` / `MONGODB_DB` | MongoDB Atlas connection string / db name |
 | `CLIENT_URL` | Client origin — CORS + JWKS base for token verification (Vercel URL in prod) |
 | `STRIPE_SECRET_KEY` / `STRIPE_PRICE_ID` / `STRIPE_WEBHOOK_SECRET` | Stripe keys + Premium price + webhook signing secret |
-| `IMGBB_API_KEY` | ImgBB key (server-side only) |
+| `CLOUDINARY_URL` | Cloudinary credentials (server-side only) |
 
 ## Stripe flow (verified checkout + webhook, per brief)
 1. Vendor clicks Upgrade → the client's `POST /api/checkout_sessions` route creates the Checkout Session (email + userId from the Better Auth session, never body) in `payment` mode.

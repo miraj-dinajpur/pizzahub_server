@@ -5,6 +5,9 @@ import multer from "multer";
 import { MongoClient, ObjectId } from "mongodb";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import Stripe from "stripe";
+import { v2 as cloudinary } from "cloudinary";
+
+cloudinary.config({ secure: true }); // reads CLOUDINARY_URL from env
 
 const app = express();
 const port = process.env.PORT || 8000;
@@ -121,7 +124,7 @@ async function enrichOrder(order) {
 }
 const cleanUser = (u) => u && ({ id: String(u._id || u.id), name: u.name, email: u.email, image: u.image, role: u.role, isBlocked: !!u.isBlocked, businessName: u.businessName || "", subscriptionPlan: u.subscriptionPlan || "free", subscriptionExpiresAt: u.subscriptionExpiresAt || null, createdAt: u.createdAt });
 
-// ---------------- ImgBB upload (server-side proxy) ----------------
+// ---------------- Cloudinary upload (server-side, secret stays on server) ----------------
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -130,13 +133,13 @@ const upload = multer({
 app.post("/api/upload/image", verifyToken, upload.single("image"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: "Image file is required" });
-    if (!process.env.IMGBB_API_KEY) return res.status(503).json({ success: false, message: "Image hosting is not configured (IMGBB_API_KEY missing)" });
-    const form = new FormData();
-    form.append("image", new Blob([req.file.buffer], { type: req.file.mimetype }), req.file.originalname);
-    const r = await fetch(`https://api.imgbb.com/1/upload?key=${process.env.IMGBB_API_KEY}`, { method: "POST", body: form });
-    const data = await r.json();
-    if (!r.ok || !data.success) throw new Error(data?.error?.message || "ImgBB upload failed");
-    res.json({ success: true, url: data.data.url, displayUrl: data.data.display_url });
+    if (!process.env.CLOUDINARY_URL && !process.env.CLOUDINARY_CLOUD_NAME)
+      return res.status(503).json({ success: false, message: "Image hosting is not configured (CLOUDINARY_URL missing)" });
+    const result = await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream({ folder: "pizzahub", resource_type: "image" }, (err, res) => err ? reject(err) : resolve(res));
+      stream.end(req.file.buffer);
+    });
+    res.json({ success: true, url: result.secure_url, displayUrl: result.secure_url });
   } catch (e) { res.status(400).json({ success: false, message: e.message }); }
 });
 

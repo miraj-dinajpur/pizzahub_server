@@ -96,7 +96,7 @@ app.post("/api/payments/webhook", express.raw({ type: "application/json" }), asy
     }
     if (event.type === "invoice.payment_succeeded" && event.data.object.subscription) {
       const tx = await transactionsCollection.findOne({ stripeSubscriptionId: event.data.object.subscription });
-      if (tx) await usersCollection.updateOne({ _id: oid(tx.vendorId) }, { $set: { subscriptionPlan: "premium", subscriptionExpiresAt: new Date(Date.now() + 30 * 864e5) } });
+      if (tx?.status === "approved") await usersCollection.updateOne({ _id: oid(tx.vendorId) }, { $set: { subscriptionPlan: "premium", subscriptionExpiresAt: new Date(Date.now() + 30 * 864e5) } });
     }
   } catch (e) {
     console.error("[webhook]", e);
@@ -313,15 +313,15 @@ app.post("/api/payments/checkout-verify", verifyToken, verifyVendor, async (req,
       session.status === "complete" && session.payment_status === "paid" && priceOk && (line?.quantity || 1) === 1;
     if (!valid) return res.status(400).json({ success: false, message: "Payment verification failed" });
     const existing = await transactionsCollection.findOne({ stripeSessionId: sessionId });
-    if (existing) return res.json({ success: true, alreadyVerified: true, message: "Payment already verified" });
+    if (existing) return res.json({ success: true, alreadyVerified: true, status: existing.status, message: "Payment already recorded" });
     await transactionsCollection.insertOne({
       vendorId: req.userId, plan: "premium", amount: (session.amount_total || 0) / 100,
       currency: session.currency || "usd", stripeSessionId: sessionId,
       stripeSubscriptionId: session.subscription || null, paymentIntent: session.payment_intent || null,
-      priceId: line?.price?.id || null, status: "paid", createdAt: new Date(session.created * 1000), verifiedAt: new Date(),
+      priceId: line?.price?.id || null, status: "pending", createdAt: new Date(session.created * 1000), verifiedAt: new Date(),
     });
-    await usersCollection.updateOne({ _id: oid(req.userId) }, { $set: { subscriptionPlan: "premium", subscriptionExpiresAt: null } });
-    res.json({ success: true, message: "Payment verified. Premium activated!" });
+    // Do NOT activate yet — an admin approves/rejects verified payments from Transactions
+    res.json({ success: true, status: "pending", message: "Payment verified. Waiting for admin approval." });
   } catch (e) {
     res.status(400).json({ success: false, message: e.message || "Payment verification failed" });
   }
@@ -329,7 +329,25 @@ app.post("/api/payments/checkout-verify", verifyToken, verifyVendor, async (req,
 
 app.get("/api/payments/my-status", verifyToken, async (req, res) => {
   const user = await usersCollection.findOne({ _id: req.user._id });
-  res.json({ success: true, subscriptionPlan: user?.subscriptionPlan || "free" });
+  const pending = await transactionsCollection.findOne({ vendorId: req.userId, status: "pending" }, { sort: { createdAt: -1 } });
+  res.json({ success: true, subscriptionPlan: user?.subscriptionPlan || "free", pendingPayment: !!pending, pendingTransactionId: pending?._id || null });
+});
+
+// Admin approves/rejects a Stripe-verified payment. Only "pending" (verified paid)
+// transactions can be approved — failed/unpaid payments can never be marked successful.
+app.patch("/api/admin/transactions/:id", verifyToken, verifyAdmin, async (req, res) => {
+  const { action } = req.body || {};
+  if (!["approve", "reject"].includes(action)) return res.status(400).json({ success: false, message: "Action must be approve or reject" });
+  const tx = await transactionsCollection.findOne({ _id: oid(req.params.id) });
+  if (!tx) return res.status(404).json({ success: false, message: "Transaction not found" });
+  if (tx.status !== "pending") return res.status(400).json({ success: false, message: `Transaction already ${tx.status}` });
+  if (action === "approve") {
+    await transactionsCollection.updateOne({ _id: tx._id }, { $set: { status: "approved", reviewedAt: new Date(), reviewedBy: req.userId } });
+    await usersCollection.updateOne({ _id: oid(tx.vendorId) }, { $set: { subscriptionPlan: "premium", subscriptionExpiresAt: null } });
+    return res.json({ success: true, message: "Payment approved. Vendor is now Premium." });
+  }
+  await transactionsCollection.updateOne({ _id: tx._id }, { $set: { status: "rejected", reviewedAt: new Date(), reviewedBy: req.userId } });
+  res.json({ success: true, message: "Payment rejected. Vendor remains on Free plan." });
 });
 
 // ---------------- Admin APIs ----------------

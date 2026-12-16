@@ -51,8 +51,8 @@ Test card: `4242 4242 4242 4242`, any future expiry/CVC.
 Root directory = this repo. Build: `npm install`. Start: `npm start`. Set all env vars above; `BETTER_AUTH_URL` and webhook URL use the Render public URL. Register webhook endpoint `https://<render-host>/api/payments/webhook` in Stripe Dashboard with events: `checkout.session.completed`, `customer.subscription.deleted`, `customer.subscription.expired`, `invoice.payment_succeeded`.
 
 ## Links
-- Client repo: https://github.com/<your-username>/pizzahub-client *(update after pushing)*
-- Live site: *(add Vercel URL after deployment)*
+- Client repo: https://github.com/miraj-dinajpur/pizzahub_client
+- Live site: https://pizzahub-client-one-gamma.vercel.app
 
 ## Manual setup remaining
 Create accounts & keys (MongoDB Atlas, Google OAuth, ImgBB, Stripe), fill `.env`, deploy, register the Stripe webhook, then update the live-link placeholders above.

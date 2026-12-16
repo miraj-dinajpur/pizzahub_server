@@ -1,60 +1,122 @@
-# PizzaHub — Server (Express + Better Auth + MongoDB + Stripe)
+<div align="center">
 
-PizzaHub is a pizza ordering & delivery platform with three roles: **customer**, **vendor** (restaurant owner) and **admin**. This repo is the complete backend: authentication, role-based APIs, menu/order management, Cloudinary proxy uploads, admin operations and Stripe Checkout with verified payments pending admin approval.
+# 🍕 PizzaHub — Server
 
-## Features
-- Better Auth lives in the client repo (`src/app/lib/auth.js` + `/api/auth/[...all]` route, same-origin); this server verifies its JWTs via JWKS at `<CLIENT_URL>/api/auth/jwks` (`verifyToken`/`verifyAdmin`/`verifyVendor`/`verifyCustomer` middleware in `index.js`)
-- Role middleware (`customer` / `vendor` / `admin`) + blocked-user checks with fresh DB lookups — 401/403 semantics, ownership checks on every mutation
-- Public menu APIs: search, category/location filters, price sort (`price_asc`/`price_desc`), featured (premium vendors first)
-- Vendor menu CRUD with pending→approved workflow and free-plan limit (3 active items)
-- Orders: customer place/cancel-pending, vendor accept/reject (pending-only, once)
-- Stripe Checkout (`mode: "payment"`) + **webhook-only activation** of Premium; transactions collection with unique `stripeSessionId`
-- Server-side Cloudinary upload proxy (`POST /api/upload/image`, key never exposed to browser)
-- Admin APIs: stats, users (search/filter/block), menu approvals, transactions (read-only)
-- Single shared MongoDB client for Better Auth + APIs (no per-request connect/close)
+### Express API · Better Auth JWT · MongoDB · Stripe · Cloudinary
 
-## Tech stack (npm)
-`express`, `better-auth` (+ MongoDB adapter, JWT plugin), `mongodb`, `cors`, `dotenv`, `jose` (JWKS verification), `stripe`, `multer` (in-memory Cloudinary uploads).
+The backend for the PizzaHub pizza ordering platform: role-based APIs for
+customers, vendors and admins, verified Stripe payments with admin approval,
+and server-side image uploads.
 
-## Collections
-Better Auth: `user`, `session`, `account`, `verification` (user has `role`, `subscriptionPlan`, `isBlocked`, `businessName`, `subscriptionExpiresAt`).
-Business: `menuItems`, `orders`, `transactions` — exactly as specified in the assignment brief.
+[![Express](https://img.shields.io/badge/Express-4-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com)
+[![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com)
+[![Stripe](https://img.shields.io/badge/Stripe-635BFF?style=for-the-badge&logo=stripe&logoColor=white)](https://stripe.com)
+[![Cloudinary](https://img.shields.io/badge/Cloudinary-3448C5?style=for-the-badge&logo=cloudinary&logoColor=white)](https://cloudinary.com)
+[![JWT](https://img.shields.io/badge/JWT-JWKS-16130E?style=for-the-badge)](https://www.better-auth.com)
 
-## Run locally
-```bash
-npm install
-cp .env.example .env   # fill in values (see below)
-npm run dev            # http://localhost:8000
-```
-**Admin:** sign up normally on the site, then in MongoDB Atlas open the `user` collection, filter by your email, and set `role` to `"admin"`.
+**[🔴 Live API](https://pizzahub-server-glz0.onrender.com/api/health)** · **[Client Repository](https://github.com/miraj-dinajpur/pizzahub_client)** · **[Live Site](https://pizzahub-client-one-gamma.vercel.app)**
 
-## Environment variables
-| Name | Purpose |
+<img src="https://raw.githubusercontent.com/miraj-dinajpur/pizzahub_client/main/docs/screenshots/browse-menu.jpg" alt="PizzaHub browse menu" width="920">
+
+</div>
+
+---
+
+## ✨ What it does
+
+| Area | Highlights |
 |---|---|
-| `PORT` | Server port (Render sets this) |
-| `MONGODB_URI` / `MONGODB_DB` | MongoDB Atlas connection string / db name |
-| `CLIENT_URL` | Client origin — CORS + JWKS base for token verification (Vercel URL in prod) |
-| `STRIPE_SECRET_KEY` / `STRIPE_PRICE_ID` / `STRIPE_WEBHOOK_SECRET` | Stripe keys + Premium price + webhook signing secret |
+| **Auth** | Better Auth lives in the client (Next.js route handler); this server verifies its JWTs via JWKS — `verifyToken` / `verifyAdmin` / `verifyVendor` / `verifyCustomer` |
+| **Menu** | Public search + category/location filters + price sorting + pagination; featured items (Premium vendors first); vendor CRUD with admin approval workflow |
+| **Free-plan rule** | Free vendors capped at 3 items (enforced on create *and* on admin approve); Premium = unlimited |
+| **Orders** | Server-computed vendor from DB item, duplicate-active guard, cancel-pending-only, vendor accept/reject once |
+| **Payments** | Stripe Checkout verified on the server (`checkout-verify` + webhook) → transaction **pending** → admin approves → Premium activates. Failed/unpaid can never be approved. Idempotent via unique `stripeSessionId` |
+| **Images** | Cloudinary upload proxy (`POST /api/upload/image`) with incoming 1200px JPEG transformation; secrets never reach the browser |
+| **Admin** | Platform stats, user search/filter/block, item approvals, read-only verified transactions |
+| **Safety** | Fresh DB user on every request (role/blocked/plan always current), ownership checks, 401/403 semantics, one shared MongoClient (no per-request connect/close) |
+
+---
+
+## 🛠️ Tech Stack
+
+`express` · `mongodb` (native driver, singleton client) · `jose` (JWKS verification) ·
+`stripe` · `cloudinary` · `multer` · `cors` · `dotenv` — plain JavaScript (ES modules).
+
+## 🗄️ Collections
+
+Better Auth: `user`, `session`, `account`, `verification`
+(user adds `role`, `subscriptionPlan`, `isBlocked`, `businessName`, `subscriptionExpiresAt`).
+
+Business (exactly as specified): **`menuItems`**, **`orders`**, **`transactions`**.
+
+---
+
+## 🔌 API Overview
+
+| Group | Endpoints |
+|---|---|
+| Public | `GET /api/menu` (search/filter/sort/page) · `/featured` · `/locations` · `/:id` |
+| Vendor | `POST /api/menu` · `GET /api/menu/vendor/mine` · `PUT`/`DELETE /api/menu/vendor/:id` · `GET /api/orders/vendor/incoming` · `PATCH /api/orders/vendor/:id` |
+| Customer | `POST /api/orders` · `GET /api/orders/my` · `PATCH /api/orders/:id/cancel` |
+| User | `GET`/`PATCH /api/users/me` · `/customer-stats` · `/vendor-stats` |
+| Payments | `GET /api/payments/price` · `POST /api/payments/checkout-verify` · `GET /api/payments/my-status` · `POST /api/payments/webhook` |
+| Images | `POST /api/upload/image` (authenticated, multipart) |
+| Admin | `GET /api/admin/stats` · `/users` (+ block) · `/menu-items` (+ status/delete) · `/transactions` (+ approve/reject) · `/orders` |
+
+All private routes: `401` without/with invalid token · `403` for wrong role, blocked users, or non-owners. The client sends the Better Auth JWT as `Authorization: Bearer …`; the server verifies it against `<CLIENT_URL>/api/auth/jwks` and then loads the **fresh** user document.
+
+---
+
+## 🚀 Run Locally
+
+```bash
+git clone https://github.com/miraj-dinajpur/pizzahub_server.git
+cd pizzahub_server
+cp .env.example .env     # fill the values below
+npm install
+npm run dev              # http://localhost:8000
+```
+
+### 🔐 Environment Variables
+
+| Variable | Purpose |
+|---|---|
+| `MONGODB_URI` | MongoDB Atlas connection string |
+| `CLIENT_URL` | Client origin — CORS + JWKS base for token verification |
+| `STRIPE_SECRET_KEY` | Stripe secret key (server only) |
+| `STRIPE_PRICE_ID` | Premium one-time price ID |
+| `STRIPE_WEBHOOK_SECRET` | Webhook signing secret (set after creating the endpoint) |
 | `CLOUDINARY_URL` | Cloudinary credentials (server-side only) |
+| `PORT` | Server port (Render sets this automatically) |
 
-## Stripe flow (verified checkout + webhook, per brief)
-1. Vendor clicks Upgrade → the client's `POST /api/checkout_sessions` route creates the Checkout Session (email + userId from the Better Auth session, never body) in `payment` mode.
-2. Stripe redirects to `/payment-success?session_id=…` on the client, which calls `POST /api/payments/checkout-verify` (re-retrieves the session from Stripe, checks paid + metadata + price + quantity) and polls `GET /api/payments/my-status`.
-3. Stripe sends `checkout.session.completed` to `POST /api/payments/webhook` (raw body, signature-verified, registered before `express.json()`). Only then: transaction inserted (unique `stripeSessionId` = idempotent) and `subscriptionPlan` set to `premium`. Subscription deleted/expired events revert to free; invoice-paid renews expiry.
-Test card: `4242 4242 4242 4242`, any future expiry/CVC.
+> **JWT note:** no separate `JWT_SECRET` is needed — Better Auth signs tokens with
+> `BETTER_AUTH_SECRET` (client env), and this server verifies them through the
+> public JWKS keys, so no shared secret lives here.
 
-## Challenge implementation notes
-**Advanced search & sorting** — `GET /api/menu?search=&category=&location=&sort=price_asc|price_desc|newest&page=&limit=` builds a Mongo query (`status:"approved"`, regex name/location) with a sort map and pagination.
-**JWT verification** — client gets a token via `authClient.token()` (Better Auth JWT plugin, `lib/getTokenFromClient.js`); Express verifies it with `jose` against `<CLIENT_URL>/api/auth/jwks`, then loads the **fresh** user from Mongo for role/blocked/plan checks (`verifyToken`, `verifyAdmin`, `verifyVendor`, `verifyCustomer` in `index.js`).
+## 💳 Payment Flow
 
-## Deployment (Render)
-Root directory = this repo. Build: `npm install`. Start: `npm start`. Set all env vars above; `BETTER_AUTH_URL` and webhook URL use the Render public URL. Register webhook endpoint `https://<render-host>/api/payments/webhook` in Stripe Dashboard with events: `checkout.session.completed`, `customer.subscription.deleted`, `customer.subscription.expired`, `invoice.payment_succeeded`.
+1. Client checkout route creates the Stripe session (email + userId from the session)
+2. `POST /api/payments/checkout-verify` re-retrieves the session from Stripe and checks: owner metadata matches the caller, `mode: payment`, `payment_status: paid`, expected price + quantity — then records a **pending** transaction
+3. The Stripe webhook does the same recording when configured (unique `stripeSessionId` makes both paths idempotent — never double-activated)
+4. **Admin approves** the verified transaction in the dashboard → vendor becomes Premium; rejecting keeps them on Free. Failed/unpaid payments have no approve path.
 
-## Links
-- Client repo: https://github.com/miraj-dinajpur/pizzahub_client
-- Live site: https://pizzahub-client-one-gamma.vercel.app
+Test card: `4242 4242 4242 4242`.
 
-## Manual setup remaining
-Create accounts & keys (MongoDB Atlas, Google OAuth, Cloudinary, Stripe), fill `.env`, deploy, register the Stripe webhook, then update the live-link placeholders above.
+## 🛡️ Challenge Implementation
 
-> Never commit `.env`. Both repos ship `.gitignore` + `.env.example` with variable **names only**.
+1. **Advanced search & sorting** — `GET /api/menu?search=&category=&location=&sort=price_asc|price_desc|newest&page=&limit=` builds the Mongo query server-side
+2. **JWT verification** — `verifyToken` middleware (`jose` + remote JWKS) on every protected route; fresh DB lookup for role/blocked/plan; invalid/expired → 401, wrong role → 403
+
+## 🌐 Deployment (Render)
+
+1. New Web Service from this repo — Build: `npm install`, Start: `npm start`, Region: Singapore
+2. Add every env var above; `CLIENT_URL` = your Vercel URL (redeploy after setting)
+3. Stripe Dashboard → Webhooks → endpoint `https://<render-domain>/api/payments/webhook`
+   (events: `checkout.session.completed`, `customer.subscription.deleted`, `customer.subscription.expired`, `invoice.payment_succeeded`) → put its secret in `STRIPE_WEBHOOK_SECRET`
+4. Admin: sign up on the site, then set `role: "admin"` on your `user` document in MongoDB Atlas
+
+<div align="center">
+
+**PizzaHub Server — verified payments, approved menus, fresh pizza. 🍕**
+
+</div>

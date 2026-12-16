@@ -198,8 +198,8 @@ app.post("/api/menu", verifyToken, verifyVendor, async (req, res) => {
     return res.status(400).json({ success: false, message: "All fields including at least one image are required" });
   if (!CATEGORIES.includes(category)) return res.status(400).json({ success: false, message: "Invalid category" });
   if (req.user.subscriptionPlan !== "premium") {
-    const active = await menuItemsCollection.countDocuments({ vendorId: req.userId, status: "approved", isActive: { $ne: false } });
-    if (active >= 3) return res.status(403).json({ success: false, message: "Free plan allows max 3 active items. Upgrade to Premium for unlimited items.", code: "FREE_LIMIT" });
+    const used = await menuItemsCollection.countDocuments({ vendorId: req.userId, status: { $in: ["pending", "approved"] }, isActive: { $ne: false } });
+    if (used >= 3) return res.status(403).json({ success: false, message: "Free plan allows max 3 menu items. Upgrade to Premium for unlimited items.", code: "FREE_LIMIT" });
   }
   const doc = { vendorId: req.userId, itemName, category, description, price: Number(price), location, images, status: "pending", isActive: true, createdAt: new Date(), updatedAt: new Date() };
   const out = await menuItemsCollection.insertOne(doc);
